@@ -81,8 +81,6 @@ export function ClickingScenario({
     if (!ready) return;
 
     const shoot = () => {
-      if (!isPlayingRef.current) return;
-
       const el = containerRef.current;
       if (!el) return;
 

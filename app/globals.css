@@ -172,6 +172,13 @@ body {
   background: rgba(255, 255, 255, 0.03);
 }
 
+.gamepad-focus {
+  outline: 2px solid rgba(0, 220, 255, 0.75);
+  box-shadow:
+    0 0 18px rgba(0, 220, 255, 0.35),
+    inset 0 0 12px rgba(0, 200, 255, 0.08);
+}
+
 /* ── Scenario cards ── */
 .scenario-card {
   padding: 16px 20px;
@@ -188,6 +195,45 @@ body {
   border-color: rgba(0, 200, 255, 0.35);
   box-shadow: 0 0 20px rgba(0, 200, 255, 0.1);
   transform: translateX(4px);
+}
+
+/* ── Space-themed scrollbar ── */
+.space-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 190, 220, 0.28) transparent;
+}
+
+.space-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.space-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.space-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 220, 255, 0.22) 0%,
+    rgba(80, 40, 160, 0.28) 50%,
+    rgba(0, 160, 200, 0.18) 100%
+  );
+  border-radius: 999px;
+  border: 1px solid rgba(0, 200, 255, 0.12);
+}
+
+.space-scroll::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 220, 255, 0.42) 0%,
+    rgba(120, 60, 200, 0.38) 50%,
+    rgba(0, 180, 220, 0.32) 100%
+  );
+  box-shadow: 0 0 10px rgba(0, 220, 255, 0.25);
+}
+
+.space-scroll::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 /* ── Targets ── */
@@ -354,5 +400,175 @@ body {
     0 0 16px rgba(255, 60, 60, 0.9),
     0 0 40px rgba(255, 50, 50, 0.5),
     inset 0 0 24px rgba(255, 100, 100, 0.3);
+  animation: pulse-glow 1.2s ease-in-out infinite;
+}
+
+.tracking-orbit-bar-behind {
+  filter: saturate(0.45) brightness(0.65);
+}
+
+.tracking-orbit-bar {
+  border-radius: 4px;
+  background: linear-gradient(180deg, #1e1040 0%, #080818 50%, #030010 100%);
+  border: 2px solid rgba(255, 60, 60, 0.75);
+  box-shadow:
+    0 0 8px rgba(255, 50, 50, 0.45),
+    inset 0 0 10px rgba(255, 80, 80, 0.12);
+  transition: opacity 0.06s linear, filter 0.06s linear;
+}
+
+/* ── Orbit Track: 3D ring around player ── */
+.orbit-scene {
+  perspective: 900px;
+  perspective-origin: 50% 45%;
+}
+
+.orbit-center-hub {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid rgba(0, 220, 255, 0.35);
+  box-shadow:
+    0 0 16px rgba(0, 220, 255, 0.2),
+    inset 0 0 12px rgba(0, 180, 255, 0.08);
+}
+
+.orbit-center-hub::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(0, 220, 255, 0.5) 0%,
+    rgba(0, 120, 180, 0.15) 60%,
+    transparent 100%
+  );
+}
+
+.orbit-center-hub::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px dashed rgba(0, 200, 255, 0.08);
+}
+
+.orbit-ring-3d-wrap {
+  position: absolute;
+  transform: translate(-50%, -50%) rotateX(64deg);
+  transform-style: preserve-3d;
+}
+
+.orbit-ring-3d {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+}
+
+.orbit-ring-back {
+  border-color: rgba(80, 60, 160, 0.18);
+  box-shadow: inset 0 0 30px rgba(60, 40, 120, 0.08);
+  transform: translateZ(-20px);
+  opacity: 0.5;
+}
+
+.orbit-ring-front {
+  border-color: rgba(0, 220, 255, 0.22);
+  box-shadow:
+    0 0 24px rgba(0, 200, 255, 0.06),
+    inset 0 0 20px rgba(0, 180, 255, 0.05);
+  transform: translateZ(12px);
+}
+
+.orbit-radius-line {
+  pointer-events: none;
+}
+
+.orbit-spoke {
+  stroke: rgba(0, 220, 255, 0.12);
+  stroke-dasharray: 4 8;
+}
+
+/* ── Humanoid tracking target (Apex-style) ── */
+.humanoid-target {
+  filter: drop-shadow(0 0 8px rgba(255, 50, 50, 0.45));
+  transition: filter 0.08s;
+}
+
+.humanoid-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  width: 100%;
+}
+
+.humanoid-head {
+  width: 26%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #3a0810 0%, #120208 100%);
+  border: 3px solid rgba(255, 70, 70, 0.85);
+  box-shadow: 0 0 12px rgba(255, 50, 50, 0.5);
+  flex-shrink: 0;
+}
+
+.humanoid-shoulders {
+  width: 78%;
+  height: 9%;
+  margin-top: 2%;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(180deg, #2a0610 0%, #18040a 100%);
+  border: 3px solid rgba(255, 60, 60, 0.75);
+  border-bottom: none;
+  flex-shrink: 0;
+}
+
+.humanoid-torso {
+  width: 54%;
+  flex: 1;
+  min-height: 28%;
+  background: linear-gradient(180deg, #220510 0%, #0a0206 100%);
+  border-left: 3px solid rgba(255, 60, 60, 0.75);
+  border-right: 3px solid rgba(255, 60, 60, 0.75);
+  flex-shrink: 0;
+}
+
+.humanoid-legs {
+  display: flex;
+  justify-content: center;
+  gap: 14%;
+  width: 68%;
+  height: 36%;
+  flex-shrink: 0;
+}
+
+.humanoid-leg {
+  width: 34%;
+  height: 100%;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(180deg, #1a0408 0%, #060102 100%);
+  border: 3px solid rgba(255, 60, 60, 0.7);
+  border-top: none;
+}
+
+.humanoid-target-active .humanoid-head,
+.humanoid-target-active .humanoid-shoulders,
+.humanoid-target-active .humanoid-torso,
+.humanoid-target-active .humanoid-leg {
+  border-color: rgba(255, 120, 120, 1);
+  box-shadow: 0 0 14px rgba(255, 60, 60, 0.85);
+}
+
+.humanoid-target-active {
+  filter: drop-shadow(0 0 16px rgba(255, 60, 60, 0.9));
   animation: pulse-glow 1.2s ease-in-out infinite;
 }

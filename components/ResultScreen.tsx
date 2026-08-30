@@ -1,5 +1,7 @@
 "use client";
 
+import { useCallback } from "react";
+import { useGamepadMenu } from "@/hooks/useGamepadMenu";
 import { getScoreLabel } from "@/lib/scoring";
 import type { GameResult, ScenarioScoreRecord } from "@/lib/types";
 import { SpaceBackground } from "./SpaceBackground";
@@ -17,6 +19,19 @@ export function ResultScreen({
   onReplay,
   onComplete,
 }: ResultScreenProps) {
+  const handleConfirm = useCallback(
+    (index: number) => {
+      if (index === 0) onReplay();
+      else onComplete();
+    },
+    [onReplay, onComplete],
+  );
+
+  const focusedIndex = useGamepadMenu({
+    itemCount: 2,
+    onConfirm: handleConfirm,
+  });
+
   const maxBar = Math.max(
     result.score,
     scoreRecord.highScore,
@@ -109,13 +124,26 @@ export function ResultScreen({
           </div>
         </div>
 
-        <div className="flex w-full gap-3">
-          <button type="button" onClick={onReplay} className="btn-primary flex-1">
-            リプレイ
-          </button>
-          <button type="button" onClick={onComplete} className="btn-secondary flex-1">
-            完了
-          </button>
+        <div className="flex w-full flex-col gap-3">
+          <div className="flex w-full gap-3">
+            <button
+              type="button"
+              onClick={onReplay}
+              className={`btn-primary flex-1 ${focusedIndex === 0 ? "gamepad-focus" : ""}`}
+            >
+              リプレイ
+            </button>
+            <button
+              type="button"
+              onClick={onComplete}
+              className={`btn-secondary flex-1 ${focusedIndex === 1 ? "gamepad-focus" : ""}`}
+            >
+              完了
+            </button>
+          </div>
+          <p className="text-center text-[10px] text-slate-600">
+            パッド: ← → で選択 · A で決定
+          </p>
         </div>
       </div>
     </div>

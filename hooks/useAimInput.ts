@@ -16,7 +16,10 @@ interface UseAimInputOptions {
   enabled: boolean;
   onFireEdge?: () => void;
   onFireHoldChange?: (held: boolean) => void;
+  onSessionActiveChange?: (active: boolean) => void;
   useFireHold?: boolean;
+  fireRepeatWhileHeld?: boolean;
+  fireRepeatMs?: number;
 }
 
 export function useAimInput({
@@ -24,24 +27,29 @@ export function useAimInput({
   enabled,
   onFireEdge,
   onFireHoldChange,
+  onSessionActiveChange,
   useFireHold = false,
+  fireRepeatWhileHeld = false,
+  fireRepeatMs = 80,
 }: UseAimInputOptions) {
   const crosshairRef = useRef<HTMLDivElement>(null);
   const posRef = useRef({ x: 0, y: 0 });
   const sensitivityRef = useRef(sensitivity);
+  const sessionActiveRef = useRef(false);
   const lockedRef = useRef(false);
-  const gamepadActiveRef = useRef(false);
-  const gamepadArmedRef = useRef(false);
   const fireWasPressedRef = useRef(false);
+  const lastFireRepeatRef = useRef(0);
   const onFireEdgeRef = useRef(onFireEdge);
   const onFireHoldChangeRef = useRef(onFireHoldChange);
+  const onSessionActiveChangeRef = useRef(onSessionActiveChange);
   const useFireHoldRef = useRef(useFireHold);
+  const fireRepeatWhileHeldRef = useRef(fireRepeatWhileHeld);
+  const fireRepeatMsRef = useRef(fireRepeatMs);
   const enabledRef = useRef(enabled);
 
   const [isActive, setIsActive] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
   const [gamepadConnected, setGamepadConnected] = useState(false);
-  const [gamepadArmed, setGamepadArmed] = useState(false);
   const [gamepadName, setGamepadName] = useState<string | null>(null);
   const [gamepadDebug, setGamepadDebug] = useState<GamepadDebugInfo | null>(
     null,
@@ -50,13 +58,11 @@ export function useAimInput({
   sensitivityRef.current = sensitivity;
   onFireEdgeRef.current = onFireEdge;
   onFireHoldChangeRef.current = onFireHoldChange;
+  onSessionActiveChangeRef.current = onSessionActiveChange;
   useFireHoldRef.current = useFireHold;
+  fireRepeatWhileHeldRef.current = fireRepeatWhileHeld;
+  fireRepeatMsRef.current = fireRepeatMs;
   enabledRef.current = enabled;
-
-  const armGamepad = useCallback(() => {
-    gamepadArmedRef.current = true;
-    setGamepadArmed(true);
-  }, []);
 
   const updateDOM = useCallback(() => {
     const el = crosshairRef.current;
@@ -85,32 +91,41 @@ export function useAimInput({
   }, [updateDOM]);
 
   const syncActiveState = useCallback(() => {
-    setIsActive(lockedRef.current || gamepadActiveRef.current);
+    setIsActive(sessionActiveRef.current);
   }, []);
 
-  const startGamepadMode = useCallback(() => {
-    gamepadActiveRef.current = true;
-    lockedRef.current = false;
-    fireWasPressedRef.current = false;
-    setIsLocked(false);
-    syncActiveState();
-    if (document.pointerLockElement) {
-      document.exitPointerLock();
-    }
-  }, [syncActiveState]);
+  /** ゲーム開始 — マウス・コントローラー両方有効 */
+  const startSession = useCallback(
+    (element?: HTMLElement) => {
+      sessionActiveRef.current = true;
+      fireWasPressedRef.current = false;
+      lastFireRepeatRef.current = 0;
+      onSessionActiveChangeRef.current?.(true);
+      syncActiveState();
 
-  const requestLock = useCallback((element: HTMLElement) => {
-    armGamepad();
-    gamepadActiveRef.current = false;
-    element.requestPointerLock();
-  }, [armGamepad]);
+      const hasPad = !!pollGamepad();
+      if (element && !hasPad) {
+        element.requestPointerLock();
+      }
+    },
+    [syncActiveState],
+  );
+
+  const requestLock = useCallback(
+    (element: HTMLElement) => {
+      startSession(element);
+    },
+    [startSession],
+  );
 
   const exitInput = useCallback(() => {
-    gamepadActiveRef.current = false;
+    sessionActiveRef.current = false;
     lockedRef.current = false;
     fireWasPressedRef.current = false;
+    lastFireRepeatRef.current = 0;
     setIsLocked(false);
     setIsActive(false);
+    onSessionActiveChangeRef.current?.(false);
     onFireHoldChangeRef.current?.(false);
     if (document.pointerLockElement) {
       document.exitPointerLock();
@@ -138,11 +153,29 @@ export function useAimInput({
 
   const applyFire = useCallback((pad: Gamepad) => {
     const fireNow = isFirePressed(pad);
+    const now = performance.now();
+    const rising = fireNow && !fireWasPressedRef.current;
+
     if (useFireHoldRef.current) {
-      onFireHoldChangeRef.current?.(fireNow);
-    } else if (fireNow && !fireWasPressedRef.current) {
-      onFireEdgeRef.current?.();
+      if (fireNow !== fireWasPressedRef.current) {
+        onFireHoldChangeRef.current?.(fireNow);
+      }
+    } else if (fireNow) {
+      const shouldFire =
+        rising ||
+        (fireRepeatWhileHeldRef.current &&
+          now - lastFireRepeatRef.current >= fireRepeatMsRef.current);
+
+      if (shouldFire) {
+        onFireEdgeRef.current?.();
+        lastFireRepeatRef.current = now;
+      }
     }
+
+    if (!fireNow) {
+      lastFireRepeatRef.current = 0;
+    }
+
     fireWasPressedRef.current = fireNow;
   }, []);
 
@@ -150,10 +183,17 @@ export function useAimInput({
     initPosition();
 
     const onMove = (e: MouseEvent) => {
-      if (!lockedRef.current) return;
-      const s = sensitivityRef.current;
-      posRef.current.x += e.movementX * s;
-      posRef.current.y += e.movementY * s;
+      if (!sessionActiveRef.current) return;
+
+      if (lockedRef.current) {
+        const s = sensitivityRef.current;
+        posRef.current.x += e.movementX * s;
+        posRef.current.y += e.movementY * s;
+      } else {
+        posRef.current.x = e.clientX;
+        posRef.current.y = e.clientY;
+      }
+
       clampPosition();
       updateDOM();
     };
@@ -162,8 +202,6 @@ export function useAimInput({
       const locked = document.pointerLockElement !== null;
       lockedRef.current = locked;
       setIsLocked(locked);
-      if (locked) gamepadActiveRef.current = false;
-      syncActiveState();
     };
 
     document.addEventListener("mousemove", onMove);
@@ -173,7 +211,7 @@ export function useAimInput({
       document.removeEventListener("mousemove", onMove);
       document.removeEventListener("pointerlockchange", onLockChange);
     };
-  }, [initPosition, updateDOM, clampPosition, syncActiveState]);
+  }, [initPosition, updateDOM, clampPosition]);
 
   useEffect(() => {
     const onConnected = (e: GamepadEvent) => {
@@ -186,8 +224,6 @@ export function useAimInput({
       setGamepadConnected(!!pad);
       setGamepadName(pad?.id ?? null);
       if (!pad) {
-        gamepadActiveRef.current = false;
-        syncActiveState();
         onFireHoldChangeRef.current?.(false);
       }
     };
@@ -205,7 +241,7 @@ export function useAimInput({
       window.removeEventListener("gamepadconnected", onConnected);
       window.removeEventListener("gamepaddisconnected", onDisconnected);
     };
-  }, [syncActiveState]);
+  }, []);
 
   useEffect(() => {
     let raf = 0;
@@ -218,17 +254,18 @@ export function useAimInput({
       setGamepadConnected(debug.slots.some((s) => s.connected));
       setGamepadName(pad?.id ?? null);
 
-      if (pad && enabledRef.current && gamepadArmedRef.current) {
-        const inputActive = lockedRef.current || gamepadActiveRef.current;
+      if (!enabledRef.current) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
 
-        if (!inputActive && hasAnyGamepadInput(pad)) {
-          startGamepadMode();
-        }
+      if (pad && !sessionActiveRef.current && hasAnyGamepadInput(pad)) {
+        startSession();
+      }
 
-        if (lockedRef.current || gamepadActiveRef.current) {
-          applyStick(pad);
-          applyFire(pad);
-        }
+      if (pad && sessionActiveRef.current) {
+        applyStick(pad);
+        applyFire(pad);
       }
 
       raf = requestAnimationFrame(tick);
@@ -236,18 +273,17 @@ export function useAimInput({
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [startGamepadMode, applyStick, applyFire]);
+  }, [startSession, applyStick, applyFire]);
 
   return {
     crosshairRef,
     getPosition,
     requestLock,
+    startSession,
     exitInput,
-    armGamepad,
     isActive,
     isLocked,
     gamepadConnected,
-    gamepadArmed,
     gamepadName,
     gamepadDebug,
     initPosition,

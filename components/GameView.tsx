@@ -10,6 +10,9 @@ import { ClickingScenario } from "./scenarios/ClickingScenario";
 import { ClickingFloatScenario } from "./scenarios/ClickingFloatScenario";
 import { TrackingScenario } from "./scenarios/TrackingScenario";
 import { TrackingBarScenario } from "./scenarios/TrackingBarScenario";
+import { TrackingHumanoidScenario } from "./scenarios/TrackingHumanoidScenario";
+import { TrackingStrafeScenario } from "./scenarios/TrackingStrafeScenario";
+import { TrackingOrbitScenario } from "./scenarios/TrackingOrbitScenario";
 import { SwitchingScenario } from "./scenarios/SwitchingScenario";
 
 interface GameViewProps {
@@ -32,31 +35,50 @@ export function GameView({
   const gameAreaRef = useRef<HTMLDivElement>(null);
   const shootRef = useRef<(() => void) | null>(null);
   const finishedRef = useRef(false);
+  const sessionActiveRef = useRef(false);
   const isFiringRef = useRef(false);
+  const mouseFiringRef = useRef(false);
+  const padFiringRef = useRef(false);
   const statsRef = useRef<GameStats | null>(null);
 
   const isTracking = scenario.category === "tracking";
 
+  const syncFiring = useCallback(() => {
+    const firing = mouseFiringRef.current || padFiringRef.current;
+    if (isFiringRef.current === firing) return;
+    isFiringRef.current = firing;
+    setIsFiring(firing);
+  }, []);
+
+  const handleSessionActiveChange = useCallback((active: boolean) => {
+    sessionActiveRef.current = active;
+    if (!active) {
+      mouseFiringRef.current = false;
+      padFiringRef.current = false;
+      syncFiring();
+    }
+  }, [syncFiring]);
+
   const handleFireEdge = useCallback(() => {
-    if (finishedRef.current) return;
+    if (finishedRef.current || !sessionActiveRef.current) return;
     shootRef.current?.();
   }, []);
 
   const handleFireHoldChange = useCallback((held: boolean) => {
-    setIsFiring(held);
-    isFiringRef.current = held;
-  }, []);
+    if (!sessionActiveRef.current) return;
+    if (padFiringRef.current === held) return;
+    padFiringRef.current = held;
+    syncFiring();
+  }, [syncFiring]);
 
   const {
     crosshairRef,
     getPosition,
-    requestLock,
     exitInput,
-    armGamepad,
+    startSession,
     isActive,
     isLocked,
     gamepadConnected,
-    gamepadArmed,
     gamepadName,
     gamepadDebug,
     initPosition,
@@ -65,7 +87,9 @@ export function GameView({
     enabled: !finished,
     onFireEdge: isTracking ? undefined : handleFireEdge,
     onFireHoldChange: isTracking ? handleFireHoldChange : undefined,
+    onSessionActiveChange: handleSessionActiveChange,
     useFireHold: isTracking,
+    fireRepeatWhileHeld: !isTracking,
   });
 
   finishedRef.current = finished;
@@ -80,7 +104,8 @@ export function GameView({
     setLiveStats(null);
     setIsFiring(false);
     isFiringRef.current = false;
-    shootRef.current = null;
+    mouseFiringRef.current = false;
+    padFiringRef.current = false;
   }, [scenario.id, scenario.duration, initPosition]);
 
   const handleTimeUp = useCallback(() => {
@@ -138,14 +163,33 @@ export function GameView({
   }, [exitInput]);
 
   useEffect(() => {
-    const stopFiring = () => {
-      if (!isTracking) return;
-      setIsFiring(false);
-      isFiringRef.current = false;
+    if (!isTracking) return;
+
+    const setMouseFiring = (down: boolean) => {
+      mouseFiringRef.current = down;
+      syncFiring();
     };
-    document.addEventListener("mouseup", stopFiring);
-    return () => document.removeEventListener("mouseup", stopFiring);
-  }, [isTracking]);
+
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      if (!sessionActiveRef.current || finishedRef.current) return;
+      setMouseFiring(true);
+    };
+
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      setMouseFiring(false);
+    };
+
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("blur", () => setMouseFiring(false));
+
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("mouseup", onMouseUp);
+    };
+  }, [isTracking, syncFiring]);
 
   const handleStatsChange = useCallback((stats: GameStats) => {
     statsRef.current = stats;
@@ -160,15 +204,16 @@ export function GameView({
     if (e.button !== 0) return;
     if (finishedRef.current) return;
     if (!isActive) {
-      if (gameAreaRef.current) requestLock(gameAreaRef.current);
+      startSession(gameAreaRef.current ?? undefined);
+      if (isTracking) {
+        mouseFiringRef.current = true;
+        syncFiring();
+      }
       return;
     }
-    if (isTracking) {
-      setIsFiring(true);
-      isFiringRef.current = true;
-      return;
+    if (!isTracking) {
+      shootRef.current?.();
     }
-    shootRef.current?.();
   };
 
   const renderStats = () => {
@@ -196,13 +241,7 @@ export function GameView({
     return <Stat label="ヒット" value={String(liveStats.hits)} />;
   };
 
-  const startHint = gamepadConnected
-    ? "下のボタンを押してからスティック操作"
-    : "クリックして開始";
-
-  const handleArmGamepad = () => {
-    armGamepad();
-  };
+  const startHint = "クリックまたはコントローラーで開始";
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">
@@ -267,14 +306,47 @@ export function GameView({
             <TrackingBarScenario
               isPlaying={isPlaying}
               isFiring={isFiring}
+              isFiringRef={isFiringRef}
               getCrosshairPos={getPosition}
               onStatsChange={handleStatsChange}
             />
           )}
-          {scenario.category === "tracking" && scenario.id !== "track-bar" && (
+          {scenario.category === "tracking" && scenario.id === "track-human" && (
+            <TrackingHumanoidScenario
+              isPlaying={isPlaying}
+              isFiring={isFiring}
+              isFiringRef={isFiringRef}
+              getCrosshairPos={getPosition}
+              onStatsChange={handleStatsChange}
+            />
+          )}
+          {scenario.category === "tracking" && scenario.id === "track-strafe" && (
+            <TrackingStrafeScenario
+              isPlaying={isPlaying}
+              isFiring={isFiring}
+              isFiringRef={isFiringRef}
+              getCrosshairPos={getPosition}
+              onStatsChange={handleStatsChange}
+            />
+          )}
+          {scenario.category === "tracking" && scenario.id === "track-orbit" && (
+            <TrackingOrbitScenario
+              isPlaying={isPlaying}
+              isFiring={isFiring}
+              isFiringRef={isFiringRef}
+              getCrosshairPos={getPosition}
+              onStatsChange={handleStatsChange}
+            />
+          )}
+          {scenario.category === "tracking" &&
+            scenario.id !== "track-bar" &&
+            scenario.id !== "track-human" &&
+            scenario.id !== "track-strafe" &&
+            scenario.id !== "track-orbit" && (
             <TrackingScenario
               isPlaying={isPlaying}
               isFiring={isFiring}
+              isFiringRef={isFiringRef}
               getCrosshairPos={getPosition}
               onStatsChange={handleStatsChange}
             />
@@ -290,70 +362,31 @@ export function GameView({
 
           {!isActive && !finished && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/40">
-              {gamepadConnected && !gamepadArmed && (
-                <button
-                  type="button"
-                  onClick={handleArmGamepad}
-                  className="btn-primary z-20"
-                >
-                  コントローラーを有効化
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => startSession(gameAreaRef.current ?? undefined)}
+                className="btn-primary z-20"
+              >
+                開始
+              </button>
 
               <p className="pointer-events-none rounded border border-cyan-500/30 bg-black/60 px-6 py-3 text-sm text-cyan-300">
-                {gamepadArmed && gamepadConnected
-                  ? "スティックを動かすか R1 で開始"
-                  : startHint}
+                {startHint}
               </p>
 
-              {!gamepadConnected && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (gameAreaRef.current) requestLock(gameAreaRef.current);
-                  }}
-                  className="btn-secondary z-20 text-xs"
-                >
-                  マウスで開始
-                </button>
-              )}
+              <p className="pointer-events-none text-xs text-slate-500">
+                マウス + コントローラー同時操作OK
+                {gamepadConnected && " · 右スティック + R1"}
+              </p>
 
-              {gamepadConnected && (
-                <div className="pointer-events-none flex flex-col items-center gap-2">
-                  <p className="text-xs text-slate-500">
-                    右スティック: エイム · R1: 射撃
-                  </p>
-                  {gamepadDebug && (
-                    <div className="max-h-40 overflow-auto rounded bg-black/50 px-3 py-2 font-mono text-[10px] text-slate-500">
-                      {gamepadDebug.slots.length === 0 ? (
-                        <div>パッド未検出 — ボタンを1回押してください</div>
-                      ) : (
-                        gamepadDebug.slots.map((slot) => (
-                          <div key={slot.index} className="mb-2">
-                            <div className="text-slate-400">
-                              [{slot.index}] {slot.connected ? "🟢" : "🔴"}{" "}
-                              {slot.id.slice(0, 30)}
-                            </div>
-                            <div>
-                              axes: [{slot.axes.join(", ")}]
-                            </div>
-                            <div>
-                              btn: [{slot.pressedButtons.join(", ") || "—"}]
-                            </div>
-                          </div>
-                        ))
-                      )}
-                      {gamepadDebug.hasInput && (
-                        <div className="text-green-400">✓ 入力検出中</div>
-                      )}
+              {gamepadConnected && gamepadDebug && (
+                <div className="pointer-events-none max-h-32 overflow-auto rounded bg-black/50 px-3 py-2 font-mono text-[10px] text-slate-500">
+                  {gamepadDebug.slots.map((slot) => (
+                    <div key={slot.index} className="mb-1">
+                      [{slot.index}] axes: [{slot.axes.join(", ")}] btn: [
+                      {slot.pressedButtons.join(", ") || "—"}]
                     </div>
-                  )}
-                  <a
-                    href="/gamepad"
-                    className="pointer-events-auto text-xs text-cyan-600 underline"
-                  >
-                    詳細診断ページ →
-                  </a>
+                  ))}
                 </div>
               )}
             </div>

@@ -1,11 +1,4 @@
-const DEADZONE = 0.12;
-const STICK_WAKE_THRESHOLD = 0.05;
-
-export function applyDeadzone(value: number, deadzone = DEADZONE): number {
-  if (Math.abs(value) < deadzone) return 0;
-  const sign = Math.sign(value);
-  return sign * ((Math.abs(value) - deadzone) / (1 - deadzone));
-}
+const STICK_WAKE_THRESHOLD = 0.01;
 
 /** 全スロットから入力があるパッドを優先的に返す */
 export function pollGamepad(): Gamepad | null {
@@ -76,8 +69,8 @@ export function getAimStickInput(pad: Gamepad): { x: number; y: number } {
   let bestMag = 0;
 
   for (const [xi, yi] of pairs) {
-    const x = applyDeadzone(pad.axes[xi] ?? 0);
-    const y = applyDeadzone(pad.axes[yi] ?? 0);
+    const x = pad.axes[xi] ?? 0;
+    const y = pad.axes[yi] ?? 0;
     const mag = x * x + y * y;
     if (mag > bestMag) {
       bestMag = mag;
@@ -89,10 +82,55 @@ export function getAimStickInput(pad: Gamepad): { x: number; y: number } {
   return { x: bestX, y: bestY };
 }
 
+const FIRE_BUTTONS = [0, 4, 5, 6, 7];
+
 export function isFirePressed(pad: Gamepad): boolean {
-  if (pad.buttons[5]?.pressed || (pad.buttons[5]?.value ?? 0) > 0.5) return true;
-  if ((pad.buttons[7]?.value ?? 0) > 0.5) return true;
+  for (const index of FIRE_BUTTONS) {
+    const btn = pad.buttons[index];
+    if (btn?.pressed || (btn?.value ?? 0) > 0.35) return true;
+  }
   return false;
+}
+
+const CONFIRM_BUTTONS = [0];
+const DPAD_UP = 12;
+const DPAD_DOWN = 13;
+const DPAD_LEFT = 14;
+const DPAD_RIGHT = 15;
+const NAV_STICK_THRESHOLD = 0.45;
+
+function isButtonActive(pad: Gamepad, index: number): boolean {
+  const btn = pad.buttons[index];
+  return !!(btn?.pressed || (btn?.value ?? 0) > 0.35);
+}
+
+/** A / Cross など決定 */
+export function isConfirmPressed(pad: Gamepad): boolean {
+  return CONFIRM_BUTTONS.some((i) => isButtonActive(pad, i));
+}
+
+/** 十字キー左 / スティック左 */
+export function isMenuNavLeft(pad: Gamepad): boolean {
+  if (isButtonActive(pad, DPAD_LEFT)) return true;
+  return (pad.axes[0] ?? 0) < -NAV_STICK_THRESHOLD;
+}
+
+/** 十字キー右 / スティック右 */
+export function isMenuNavRight(pad: Gamepad): boolean {
+  if (isButtonActive(pad, DPAD_RIGHT)) return true;
+  return (pad.axes[0] ?? 0) > NAV_STICK_THRESHOLD;
+}
+
+/** 十字キー上 / スティック上 */
+export function isMenuNavUp(pad: Gamepad): boolean {
+  if (isButtonActive(pad, DPAD_UP)) return true;
+  return (pad.axes[1] ?? 0) < -NAV_STICK_THRESHOLD;
+}
+
+/** 十字キー下 / スティック下 */
+export function isMenuNavDown(pad: Gamepad): boolean {
+  if (isButtonActive(pad, DPAD_DOWN)) return true;
+  return (pad.axes[1] ?? 0) > NAV_STICK_THRESHOLD;
 }
 
 const STICK_BASE_SPEED = 20;

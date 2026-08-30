@@ -1,5 +1,7 @@
 "use client";
 
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useGamepadMenu } from "@/hooks/useGamepadMenu";
 import { scenarios, categoryLabels } from "@/lib/scenarios";
 import type { Settings } from "@/lib/settings";
 import type { Scenario, ScenarioCategory } from "@/lib/types";
@@ -21,11 +23,50 @@ export function ScenarioList({
   onSelect,
   onBack,
 }: ScenarioListProps) {
-  return (
-    <div className="relative min-h-screen overflow-hidden">
-      <SpaceBackground />
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-      <div className="relative z-10 mx-auto max-w-3xl px-6 py-10">
+  const flatScenarios = useMemo(
+    () =>
+      categories.flatMap((category) =>
+        scenarios.filter((s) => s.category === category),
+      ),
+    [],
+  );
+
+  const scenarioIndexById = useMemo(() => {
+    const map = new Map<string, number>();
+    flatScenarios.forEach((s, i) => map.set(s.id, i));
+    return map;
+  }, [flatScenarios]);
+
+  const handleConfirm = useCallback(
+    (index: number) => {
+      const scenario = flatScenarios[index];
+      if (scenario) onSelect(scenario);
+    },
+    [flatScenarios, onSelect],
+  );
+
+  const focusedIndex = useGamepadMenu({
+    itemCount: flatScenarios.length,
+    onConfirm: handleConfirm,
+    axis: "vertical",
+  });
+
+  useEffect(() => {
+    itemRefs.current[focusedIndex]?.scrollIntoView({
+      block: "nearest",
+      behavior: "smooth",
+    });
+  }, [focusedIndex]);
+
+  return (
+    <div className="space-scroll relative h-dvh overflow-y-auto overflow-x-hidden overscroll-y-contain">
+      <div className="pointer-events-none fixed inset-0 -z-10">
+        <SpaceBackground />
+      </div>
+
+      <div className="relative z-10 mx-auto max-w-3xl px-6 py-10 pb-16">
         <div className="mb-10 flex items-center justify-between">
           <div>
             <h2 className="text-2xl font-bold tracking-wide text-white">
@@ -60,33 +101,45 @@ export function ScenarioList({
                 </div>
 
                 <div className="flex flex-col gap-3">
-                  {items.map((scenario) => (
-                    <button
-                      key={scenario.id}
-                      type="button"
-                      onClick={() => onSelect(scenario)}
-                      className="scenario-card group text-left"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-white group-hover:text-cyan-300 transition-colors">
-                          {scenario.name}
-                        </span>
-                        {scenario.duration && (
-                          <span className="text-xs text-slate-500">
-                            {scenario.duration}s
+                  {items.map((scenario) => {
+                    const index = scenarioIndexById.get(scenario.id) ?? -1;
+                    const focused = index === focusedIndex;
+
+                    return (
+                      <button
+                        key={scenario.id}
+                        ref={(el) => {
+                          if (index >= 0) itemRefs.current[index] = el;
+                        }}
+                        type="button"
+                        onClick={() => onSelect(scenario)}
+                        className={`scenario-card group text-left ${focused ? "gamepad-focus" : ""}`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-white group-hover:text-cyan-300 transition-colors">
+                            {scenario.name}
                           </span>
-                        )}
-                      </div>
-                      <p className="mt-1 text-sm text-slate-400">
-                        {scenario.description}
-                      </p>
-                    </button>
-                  ))}
+                          {scenario.duration && (
+                            <span className="text-xs text-slate-500">
+                              {scenario.duration}s
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-sm text-slate-400">
+                          {scenario.description}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             );
           })}
         </div>
+
+        <p className="mt-8 text-center text-[10px] text-slate-600">
+          パッド: ↑ ↓ で選択 · A で決定
+        </p>
       </div>
     </div>
   );

@@ -14,6 +14,8 @@ import type { ClickingStats } from "@/lib/types";
 const TARGET_COUNT = 6;
 const TARGET_SIZE = 48;
 const DRIFT_CHANCE = 0.015;
+/** 動く的は当たり判定を少し広げる */
+const HIT_SLOP = 10;
 
 interface ClickingFloatScenarioProps {
   isPlaying: boolean;
@@ -33,6 +35,7 @@ export function ClickingFloatScenario({
   const animRef = useRef<number>(0);
   const getCrosshairPosRef = useRef(getCrosshairPos);
   const isPlayingRef = useRef(isPlaying);
+  const pendingShotsRef = useRef(0);
   const [targets, setTargets] = useState<MovingTarget[]>([]);
   const [hits, setHits] = useState(0);
   const [ready, setReady] = useState(false);
@@ -89,24 +92,41 @@ export function ClickingFloatScenario({
     });
   }, []);
 
-  useEffect(() => {
+  const performHitTest = useCallback(() => {
     if (!ready) return;
 
+    const el = containerRef.current;
+    if (!el) return;
+
+    const rect = el.getBoundingClientRect();
+    const { x, y } = getCrosshairPosRef.current();
+    const hit = findTargetAt(
+      targetsRef.current,
+      rect,
+      x,
+      y,
+      HIT_SLOP,
+    );
+    if (hit) handleHit(hit.id);
+  }, [ready, handleHit]);
+
+  const performHitTestRef = useRef(performHitTest);
+  performHitTestRef.current = performHitTest;
+
+  useEffect(() => {
     const shoot = () => {
-      if (!isPlayingRef.current) return;
-
-      const el = containerRef.current;
-      if (!el) return;
-
-      const rect = el.getBoundingClientRect();
-      const { x, y } = getCrosshairPosRef.current();
-      const hit = findTargetAt(targetsRef.current, rect, x, y);
-      if (hit) handleHit(hit.id);
+      pendingShotsRef.current += 1;
+      if (!isPlayingRef.current) {
+        while (pendingShotsRef.current > 0) {
+          pendingShotsRef.current -= 1;
+          performHitTestRef.current();
+        }
+      }
     };
 
     onRegisterShoot(shoot);
     return () => onRegisterShoot(null);
-  }, [ready, handleHit, onRegisterShoot]);
+  }, [onRegisterShoot]);
 
   useEffect(() => {
     if (!isPlaying || !ready) {
@@ -158,6 +178,15 @@ export function ClickingFloatScenario({
 
       targetsRef.current = next;
       setTargets(next);
+
+      if (pendingShotsRef.current > 0) {
+        const shots = pendingShotsRef.current;
+        pendingShotsRef.current = 0;
+        for (let i = 0; i < shots; i += 1) {
+          performHitTestRef.current();
+        }
+      }
+
       animRef.current = requestAnimationFrame(tick);
     };
 

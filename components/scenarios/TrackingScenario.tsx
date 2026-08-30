@@ -13,6 +13,7 @@ const FIRE_RATE_MS = 90;
 interface TrackingScenarioProps {
   isPlaying: boolean;
   isFiring: boolean;
+  isFiringRef: React.RefObject<boolean>;
   getCrosshairPos: () => { x: number; y: number };
   onStatsChange: (stats: TrackingStats) => void;
 }
@@ -20,6 +21,7 @@ interface TrackingScenarioProps {
 export function TrackingScenario({
   isPlaying,
   isFiring,
+  isFiringRef,
   getCrosshairPos,
   onStatsChange,
 }: TrackingScenarioProps) {
@@ -33,11 +35,9 @@ export function TrackingScenario({
   const posRef = useRef({ x: 200, y: 200, vx: 2.2, vy: 1.8 });
   const getCrosshairPosRef = useRef(getCrosshairPos);
   const isPlayingRef = useRef(isPlaying);
-  const isFiringRef = useRef(isFiring);
 
   getCrosshairPosRef.current = getCrosshairPos;
   isPlayingRef.current = isPlaying;
-  isFiringRef.current = isFiring;
 
   const [pos, setPos] = useState({ x: 200, y: 200 });
   const [hits, setHits] = useState(0);

@@ -32,6 +32,27 @@ export const scenarios: Scenario[] = [
     duration: DEFAULT_DURATION,
   },
   {
+    id: "track-human",
+    name: "Strafe Track",
+    description: "人型ターゲットが左右にストレイフ。ジャンプ・しゃがみをランダムに繰り出す。",
+    category: "tracking",
+    duration: DEFAULT_DURATION,
+  },
+  {
+    id: "track-strafe",
+    name: "AD Strafe",
+    description: "人型ターゲットがジャンプ・しゃがみなしで左右ストレイフをひたすら繰り返す。",
+    category: "tracking",
+    duration: DEFAULT_DURATION,
+  },
+  {
+    id: "track-orbit",
+    name: "Orbit Track",
+    description: "小さな棒があなたの周りを3D軌道で360度回転。手前ほど大きく、奥は小さく見える。",
+    category: "tracking",
+    duration: DEFAULT_DURATION,
+  },
+  {
     id: "switch-flick",
     name: "Target Switch",
     description: "光っている的だけを素早くクリック。次の的へ切り替え。",
