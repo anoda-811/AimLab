@@ -1,29 +1,47 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { StartScreen } from "@/components/StartScreen";
+import { PlaylistHub } from "@/components/PlaylistHub";
 import { ScenarioList } from "@/components/ScenarioList";
+import { BenchmarkScreen } from "@/components/BenchmarkScreen";
 import { GameView } from "@/components/GameView";
 import { ResultScreen } from "@/components/ResultScreen";
 import { saveScenarioScore, getScenarioScores } from "@/lib/scores";
 import {
+  DEFAULT_SETTINGS,
   loadSettings,
   saveSettings,
   type Settings,
 } from "@/lib/settings";
-import type { GameResult, Scenario, Screen } from "@/lib/types";
+import { setSoundEnabled } from "@/lib/sounds";
+import type { BenchmarkTier, GameResult, Scenario, Screen } from "@/lib/types";
+
+type PlayOrigin = "benchmark" | "free";
 
 export default function Home() {
   const [screen, setScreen] = useState<Screen>("start");
   const [activeScenario, setActiveScenario] = useState<Scenario | null>(null);
   const [gameKey, setGameKey] = useState(0);
   const [result, setResult] = useState<GameResult | null>(null);
-  const [settings, setSettings] = useState<Settings>(() => loadSettings());
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [benchmarkTier, setBenchmarkTier] =
+    useState<BenchmarkTier>("beginner");
+  const [playOrigin, setPlayOrigin] = useState<PlayOrigin>("benchmark");
+
+  useEffect(() => {
+    const loaded = loadSettings();
+    setSettings(loaded);
+    setSoundEnabled(loaded.soundEnabled);
+  }, []);
 
   const handleSettingsChange = useCallback((next: Settings) => {
     setSettings(next);
     saveSettings(next);
+    setSoundEnabled(next.soundEnabled);
   }, []);
+
+  const returnScreen = playOrigin === "free" ? "scenarios" : "benchmark";
 
   const handleSelectScenario = (scenario: Scenario) => {
     setActiveScenario(scenario);
@@ -31,14 +49,14 @@ export default function Home() {
     setScreen("game");
   };
 
-  const handleBackToScenarios = () => {
+  const handleBackFromGame = () => {
     setActiveScenario(null);
     setResult(null);
-    setScreen("scenarios");
+    setScreen(returnScreen);
   };
 
   const handleGameFinish = useCallback((gameResult: GameResult) => {
-    const { record, isNewHighScore } = saveScenarioScore(
+    const { isNewHighScore } = saveScenarioScore(
       gameResult.scenarioId,
       gameResult.score,
     );
@@ -55,7 +73,7 @@ export default function Home() {
   const handleComplete = () => {
     setResult(null);
     setActiveScenario(null);
-    setScreen("scenarios");
+    setScreen(returnScreen);
   };
 
   if (screen === "start") {
@@ -63,7 +81,26 @@ export default function Home() {
       <StartScreen
         settings={settings}
         onSettingsChange={handleSettingsChange}
-        onStart={() => setScreen("scenarios")}
+        onStart={() => setScreen("hub")}
+      />
+    );
+  }
+
+  if (screen === "hub") {
+    return (
+      <PlaylistHub
+        settings={settings}
+        onSettingsChange={handleSettingsChange}
+        onSelectTier={(tier) => {
+          setBenchmarkTier(tier);
+          setPlayOrigin("benchmark");
+          setScreen("benchmark");
+        }}
+        onFreePlay={() => {
+          setPlayOrigin("free");
+          setScreen("scenarios");
+        }}
+        onBack={() => setScreen("start")}
       />
     );
   }
@@ -74,7 +111,18 @@ export default function Home() {
         settings={settings}
         onSettingsChange={handleSettingsChange}
         onSelect={handleSelectScenario}
-        onBack={() => setScreen("start")}
+        onBack={() => setScreen("hub")}
+      />
+    );
+  }
+
+  if (screen === "benchmark") {
+    return (
+      <BenchmarkScreen
+        tier={benchmarkTier}
+        onTierChange={setBenchmarkTier}
+        onSelect={handleSelectScenario}
+        onBack={() => setScreen("hub")}
       />
     );
   }
@@ -86,7 +134,8 @@ export default function Home() {
         scenario={activeScenario}
         settings={settings}
         onFinish={handleGameFinish}
-        onBack={handleBackToScenarios}
+        onBack={handleBackFromGame}
+        onRestart={handleReplay}
       />
     );
   }
@@ -97,6 +146,7 @@ export default function Home() {
       <ResultScreen
         result={result}
         scoreRecord={scoreRecord}
+        tier={benchmarkTier}
         onReplay={handleReplay}
         onComplete={handleComplete}
       />

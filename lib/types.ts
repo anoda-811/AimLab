@@ -1,13 +1,35 @@
 export type ScenarioCategory = "clicking" | "tracking" | "switching";
 
-export type Screen = "start" | "scenarios" | "game" | "result";
+export type ScenarioSubcategory =
+  | "static"
+  | "dynamic"
+  | "precise"
+  | "linear"
+  | "reactive"
+  | "control"
+  | "speed";
+
+export type BenchmarkTier = "beginner" | "intermediate" | "advanced";
+
+export type BenchmarkRank = "iron" | "bronze" | "silver" | "gold";
+
+export type Screen =
+  | "start"
+  | "hub"
+  | "scenarios"
+  | "benchmark"
+  | "game"
+  | "result";
 
 export interface Scenario {
   id: string;
   name: string;
   description: string;
   category: ScenarioCategory;
+  subcategory: ScenarioSubcategory;
   duration: number;
+  difficulty: "Beginner" | "Intermediate" | "Advanced";
+  focus: string;
 }
 
 export interface TargetPosition {

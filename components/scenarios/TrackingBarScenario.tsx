@@ -7,7 +7,10 @@ import type { TrackingStats } from "@/lib/types";
 
 const BAR_WIDTH = 28;
 const BAR_HEIGHT = 240;
-const BAR_SPEED = 3.2;
+const DEFAULT_MIN_SPEED = 0.9;
+const DEFAULT_MAX_SPEED = 7.8;
+const HOLD_MIN_MS = 1500;
+const HOLD_MAX_MS = 2500;
 const FIRE_RATE_MS = 90;
 
 interface TrackingBarScenarioProps {
@@ -16,6 +19,15 @@ interface TrackingBarScenarioProps {
   isFiringRef: React.RefObject<boolean>;
   getCrosshairPos: () => { x: number; y: number };
   onStatsChange: (stats: TrackingStats) => void;
+  minSpeed?: number;
+  maxSpeed?: number;
+  reverseMidPath?: boolean;
+  holdMinMs?: number;
+  holdMaxMs?: number;
+}
+
+function randomHoldMs(minMs: number, maxMs: number): number {
+  return minMs + Math.random() * (maxMs - minMs);
 }
 
 export function TrackingBarScenario({
@@ -24,6 +36,11 @@ export function TrackingBarScenario({
   isFiringRef,
   getCrosshairPos,
   onStatsChange,
+  minSpeed = DEFAULT_MIN_SPEED,
+  maxSpeed = DEFAULT_MAX_SPEED,
+  reverseMidPath = false,
+  holdMinMs = HOLD_MIN_MS,
+  holdMaxMs = HOLD_MAX_MS,
 }: TrackingBarScenarioProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const animRef = useRef<number>(0);
@@ -32,10 +49,25 @@ export function TrackingBarScenario({
   const hitsRef = useRef(0);
   const lastFrameRef = useRef<number>(0);
   const lastSoundRef = useRef<number>(0);
-  const barRef = useRef({ x: 100, vx: BAR_SPEED });
+  const barRef = useRef({
+    x: 100,
+    vx: DEFAULT_MIN_SPEED,
+    speed: DEFAULT_MIN_SPEED,
+    nextChangeAt: 0,
+  });
+  const minSpeedRef = useRef(minSpeed);
+  const maxSpeedRef = useRef(maxSpeed);
+  const reverseMidPathRef = useRef(reverseMidPath);
+  const holdMinRef = useRef(holdMinMs);
+  const holdMaxRef = useRef(holdMaxMs);
   const getCrosshairPosRef = useRef(getCrosshairPos);
   const isPlayingRef = useRef(isPlaying);
 
+  minSpeedRef.current = minSpeed;
+  maxSpeedRef.current = maxSpeed;
+  reverseMidPathRef.current = reverseMidPath;
+  holdMinRef.current = holdMinMs;
+  holdMaxRef.current = holdMaxMs;
   getCrosshairPosRef.current = getCrosshairPos;
   isPlayingRef.current = isPlaying;
 
@@ -66,9 +98,16 @@ export function TrackingBarScenario({
     const rect = el.getBoundingClientRect();
     const barY = Math.max(40, (rect.height - BAR_HEIGHT) / 2);
 
+    const pickSpeed = () =>
+      minSpeedRef.current +
+      Math.random() * (maxSpeedRef.current - minSpeedRef.current);
+
+    const startSpeed = pickSpeed();
     barRef.current = {
       x: rect.width / 2 - BAR_WIDTH / 2,
-      vx: BAR_SPEED,
+      vx: startSpeed,
+      speed: startSpeed,
+      nextChangeAt: performance.now() + randomHoldMs(holdMinRef.current, holdMaxRef.current),
     };
     onTargetMsRef.current = 0;
     hitsRef.current = 0;
@@ -87,13 +126,28 @@ export function TrackingBarScenario({
       const bar = barRef.current;
       const y = Math.max(40, (bounds.height - BAR_HEIGHT) / 2);
 
+      if (now >= bar.nextChangeAt) {
+        bar.speed = pickSpeed();
+        let dir = bar.vx < 0 ? -1 : 1;
+        if (reverseMidPathRef.current) {
+          const margin = bounds.width * 0.16;
+          const nearEdge =
+            bar.x <= 40 + margin ||
+            bar.x + BAR_WIDTH >= bounds.width - 40 - margin;
+          if (!nearEdge && Math.random() < 0.82) dir *= -1;
+        }
+        bar.vx = dir * bar.speed;
+        bar.nextChangeAt =
+          now + randomHoldMs(holdMinRef.current, holdMaxRef.current);
+      }
+
       bar.x += bar.vx;
 
       if (bar.x <= 40) {
-        bar.vx = Math.abs(BAR_SPEED);
+        bar.vx = Math.abs(bar.speed);
         bar.x = 40;
       } else if (bar.x + BAR_WIDTH >= bounds.width - 40) {
-        bar.vx = -Math.abs(BAR_SPEED);
+        bar.vx = -Math.abs(bar.speed);
         bar.x = bounds.width - 40 - BAR_WIDTH;
       }
 

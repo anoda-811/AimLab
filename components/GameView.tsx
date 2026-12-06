@@ -1,25 +1,33 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isOptionsPressed, pollGamepad } from "@/lib/gamepad";
 import { useAimInput } from "@/hooks/useAimInput";
 import { computeScore, formatTime } from "@/lib/scoring";
 import type { Settings } from "@/lib/settings";
 import type { GameResult, GameStats, Scenario } from "@/lib/types";
 import { SpaceBackground } from "./SpaceBackground";
 import { ClickingScenario } from "./scenarios/ClickingScenario";
+import { ClickingPasuScenario } from "./scenarios/ClickingPasuScenario";
 import { ClickingFloatScenario } from "./scenarios/ClickingFloatScenario";
+import { ClickingPopcornScenario } from "./scenarios/ClickingPopcornScenario";
 import { TrackingScenario } from "./scenarios/TrackingScenario";
 import { TrackingBarScenario } from "./scenarios/TrackingBarScenario";
+import { TrackingBallScenario } from "./scenarios/TrackingBallScenario";
 import { TrackingHumanoidScenario } from "./scenarios/TrackingHumanoidScenario";
 import { TrackingStrafeScenario } from "./scenarios/TrackingStrafeScenario";
+import { TrackingRawScenario } from "./scenarios/TrackingRawScenario";
 import { TrackingOrbitScenario } from "./scenarios/TrackingOrbitScenario";
+import { TrackingStairsScenario } from "./scenarios/TrackingStairsScenario";
 import { SwitchingScenario } from "./scenarios/SwitchingScenario";
+import { PauseMenu } from "./PauseMenu";
 
 interface GameViewProps {
   scenario: Scenario;
   settings: Settings;
   onFinish: (result: GameResult) => void;
   onBack: () => void;
+  onRestart: () => void;
 }
 
 export function GameView({
@@ -27,14 +35,17 @@ export function GameView({
   settings,
   onFinish,
   onBack,
+  onRestart,
 }: GameViewProps) {
   const [timeLeft, setTimeLeft] = useState(scenario.duration);
   const [finished, setFinished] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [liveStats, setLiveStats] = useState<GameStats | null>(null);
   const [isFiring, setIsFiring] = useState(false);
   const gameAreaRef = useRef<HTMLDivElement>(null);
   const shootRef = useRef<(() => void) | null>(null);
   const finishedRef = useRef(false);
+  const pausedRef = useRef(false);
   const sessionActiveRef = useRef(false);
   const isFiringRef = useRef(false);
   const mouseFiringRef = useRef(false);
@@ -84,7 +95,7 @@ export function GameView({
     initPosition,
   } = useAimInput({
     sensitivity: settings.sensitivity,
-    enabled: !finished,
+    enabled: !finished && !paused,
     onFireEdge: isTracking ? undefined : handleFireEdge,
     onFireHoldChange: isTracking ? handleFireHoldChange : undefined,
     onSessionActiveChange: handleSessionActiveChange,
@@ -93,12 +104,14 @@ export function GameView({
   });
 
   finishedRef.current = finished;
-  const isPlaying = isActive && !finished;
+  pausedRef.current = paused;
+  const isPlaying = isActive && !finished && !paused;
 
   useEffect(() => {
     initPosition();
     setFinished(false);
     finishedRef.current = false;
+    setPaused(false);
     setTimeLeft(scenario.duration);
     statsRef.current = null;
     setLiveStats(null);
@@ -147,16 +160,79 @@ export function GameView({
     handleTimeUpRef.current();
   }, [timeLeft, isPlaying]);
 
+  const openPause = useCallback(() => {
+    mouseFiringRef.current = false;
+    padFiringRef.current = false;
+    syncFiring();
+    if (document.pointerLockElement) {
+      document.exitPointerLock();
+    }
+    setPaused(true);
+  }, [syncFiring]);
+
+  const closePause = useCallback(() => {
+    setPaused(false);
+  }, []);
+
+  const handleLeave = useCallback(() => {
+    exitInput();
+    onBack();
+  }, [exitInput, onBack]);
+
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        exitInput();
-        onBack();
-      }
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      if (finishedRef.current) return;
+      setPaused((p) => {
+        if (p) return false;
+        mouseFiringRef.current = false;
+        padFiringRef.current = false;
+        syncFiring();
+        if (document.pointerLockElement) {
+          document.exitPointerLock();
+        }
+        return true;
+      });
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [onBack, exitInput]);
+  }, [syncFiring]);
+
+  useEffect(() => {
+    if (finished) return;
+
+    let raf = 0;
+    let primed = false;
+    let wasOptions = false;
+
+    const tick = () => {
+      const pad = pollGamepad();
+      if (pad) {
+        const options = isOptionsPressed(pad);
+        if (primed && options && !wasOptions) {
+          setPaused((p) => {
+            if (p) return false;
+            mouseFiringRef.current = false;
+            padFiringRef.current = false;
+            syncFiring();
+            if (document.pointerLockElement) {
+              document.exitPointerLock();
+            }
+            return true;
+          });
+        }
+        wasOptions = options;
+        primed = true;
+      } else {
+        primed = false;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [finished, syncFiring]);
 
   useEffect(() => {
     return () => exitInput();
@@ -172,7 +248,7 @@ export function GameView({
 
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return;
-      if (!sessionActiveRef.current || finishedRef.current) return;
+      if (!sessionActiveRef.current || finishedRef.current || pausedRef.current) return;
       setMouseFiring(true);
     };
 
@@ -202,7 +278,7 @@ export function GameView({
 
   const handleGameAreaMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
-    if (finishedRef.current) return;
+    if (finishedRef.current || pausedRef.current) return;
     if (!isActive) {
       startSession(gameAreaRef.current ?? undefined);
       if (isTracking) {
@@ -250,8 +326,8 @@ export function GameView({
       <div className="absolute inset-0 z-10 flex flex-col">
         <header className="flex items-center justify-between px-5 py-3">
           <div className="flex items-center gap-4">
-            <button type="button" onClick={onBack} className="btn-ghost text-xs">
-              ← ESC
+            <button type="button" onClick={openPause} className="btn-ghost text-xs">
+              ← メニュー
             </button>
             <div>
               <div className="text-xs uppercase tracking-widest text-cyan-500/70">
@@ -286,6 +362,14 @@ export function GameView({
           className="relative flex-1"
           onMouseDown={handleGameAreaMouseDown}
         >
+          {scenario.category === "clicking" && scenario.id === "click-pasu" && (
+            <ClickingPasuScenario
+              isPlaying={isPlaying}
+              getCrosshairPos={getPosition}
+              onRegisterShoot={registerShoot}
+              onStatsChange={handleStatsChange}
+            />
+          )}
           {scenario.category === "clicking" && scenario.id === "click-float" && (
             <ClickingFloatScenario
               isPlaying={isPlaying}
@@ -294,7 +378,18 @@ export function GameView({
               onStatsChange={handleStatsChange}
             />
           )}
-          {scenario.category === "clicking" && scenario.id !== "click-float" && (
+          {scenario.category === "clicking" && scenario.id === "click-popcorn" && (
+            <ClickingPopcornScenario
+              isPlaying={isPlaying}
+              getCrosshairPos={getPosition}
+              onRegisterShoot={registerShoot}
+              onStatsChange={handleStatsChange}
+            />
+          )}
+          {scenario.category === "clicking" &&
+            scenario.id !== "click-float" &&
+            scenario.id !== "click-popcorn" &&
+            scenario.id !== "click-pasu" && (
             <ClickingScenario
               isPlaying={isPlaying}
               getCrosshairPos={getPosition}
@@ -302,8 +397,25 @@ export function GameView({
               onStatsChange={handleStatsChange}
             />
           )}
-          {scenario.category === "tracking" && scenario.id === "track-bar" && (
+          {(scenario.category === "tracking" &&
+            (scenario.id === "track-bar" ||
+              scenario.id === "track-bar-adv" ||
+              scenario.id === "track-bar-switch")) && (
             <TrackingBarScenario
+              isPlaying={isPlaying}
+              isFiring={isFiring}
+              isFiringRef={isFiringRef}
+              getCrosshairPos={getPosition}
+              onStatsChange={handleStatsChange}
+              minSpeed={scenario.id === "track-bar-adv" ? 4.6 : 0.9}
+              maxSpeed={scenario.id === "track-bar-adv" ? 12.2 : 7.8}
+              reverseMidPath={scenario.id === "track-bar-switch"}
+              holdMinMs={scenario.id === "track-bar-switch" ? 700 : 1500}
+              holdMaxMs={scenario.id === "track-bar-switch" ? 1600 : 2500}
+            />
+          )}
+          {scenario.category === "tracking" && scenario.id === "track-ball" && (
+            <TrackingBallScenario
               isPlaying={isPlaying}
               isFiring={isFiring}
               isFiringRef={isFiringRef}
@@ -329,6 +441,24 @@ export function GameView({
               onStatsChange={handleStatsChange}
             />
           )}
+          {scenario.category === "tracking" && scenario.id === "track-raw" && (
+            <TrackingRawScenario
+              isPlaying={isPlaying}
+              isFiring={isFiring}
+              isFiringRef={isFiringRef}
+              getCrosshairPos={getPosition}
+              onStatsChange={handleStatsChange}
+            />
+          )}
+          {scenario.category === "tracking" && scenario.id === "track-stairs" && (
+            <TrackingStairsScenario
+              isPlaying={isPlaying}
+              isFiring={isFiring}
+              isFiringRef={isFiringRef}
+              getCrosshairPos={getPosition}
+              onStatsChange={handleStatsChange}
+            />
+          )}
           {scenario.category === "tracking" && scenario.id === "track-orbit" && (
             <TrackingOrbitScenario
               isPlaying={isPlaying}
@@ -340,9 +470,14 @@ export function GameView({
           )}
           {scenario.category === "tracking" &&
             scenario.id !== "track-bar" &&
+            scenario.id !== "track-bar-adv" &&
+            scenario.id !== "track-bar-switch" &&
+            scenario.id !== "track-ball" &&
             scenario.id !== "track-human" &&
             scenario.id !== "track-strafe" &&
-            scenario.id !== "track-orbit" && (
+            scenario.id !== "track-orbit" &&
+            scenario.id !== "track-stairs" &&
+            scenario.id !== "track-raw" && (
             <TrackingScenario
               isPlaying={isPlaying}
               isFiring={isFiring}
@@ -360,7 +495,7 @@ export function GameView({
             />
           )}
 
-          {!isActive && !finished && (
+          {!isActive && !finished && !paused && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/40">
               <button
                 type="button"
@@ -376,7 +511,7 @@ export function GameView({
 
               <p className="pointer-events-none text-xs text-slate-500">
                 マウス + コントローラー同時操作OK
-                {gamepadConnected && " · 右スティック + R1"}
+                {gamepadConnected && " · 右スティック + R1 · Optionsでメニュー"}
               </p>
 
               {gamepadConnected && gamepadDebug && (
@@ -394,7 +529,18 @@ export function GameView({
         </div>
       </div>
 
-      <div ref={crosshairRef} className="crosshair pointer-events-none fixed z-50" />
+      {paused && !finished && (
+        <PauseMenu
+          onResume={closePause}
+          onRestart={onRestart}
+          onLeave={handleLeave}
+        />
+      )}
+
+      <div
+        ref={crosshairRef}
+        className={`crosshair pointer-events-none fixed z-50 ${paused ? "hidden" : ""}`}
+      />
     </div>
   );
 }

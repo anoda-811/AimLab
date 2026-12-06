@@ -1,11 +1,13 @@
 export interface Settings {
   sensitivity: number;
+  soundEnabled: boolean;
 }
 
 const STORAGE_KEY = "aimlab-settings";
 
 export const DEFAULT_SETTINGS: Settings = {
   sensitivity: 1.0,
+  soundEnabled: true,
 };
 
 export function loadSettings(): Settings {
@@ -19,6 +21,10 @@ export function loadSettings(): Settings {
         typeof parsed.sensitivity === "number"
           ? parsed.sensitivity
           : DEFAULT_SETTINGS.sensitivity,
+      soundEnabled:
+        typeof parsed.soundEnabled === "boolean"
+          ? parsed.soundEnabled
+          : DEFAULT_SETTINGS.soundEnabled,
     };
   } catch {
     return DEFAULT_SETTINGS;

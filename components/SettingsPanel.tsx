@@ -62,6 +62,23 @@ export function SettingsPanel({ settings, onChange }: SettingsPanelProps) {
         </div>
       </label>
 
+      <div className="mt-4 flex items-center justify-between text-sm">
+        <span className="text-slate-400">音</span>
+        <button
+          type="button"
+          onClick={() =>
+            onChange({ ...settings, soundEnabled: !settings.soundEnabled })
+          }
+          className={`sound-toggle ${settings.soundEnabled ? "sound-toggle-on" : ""}`}
+          aria-pressed={settings.soundEnabled}
+        >
+          <span className="sound-toggle-knob" />
+          <span className="font-mono text-xs">
+            {settings.soundEnabled ? "オン" : "オフ"}
+          </span>
+        </button>
+      </div>
+
       <div className="mt-4 border-t border-cyan-900/30 pt-3">
         <div className="flex items-center justify-between text-sm">
           <span className="text-slate-400">コントローラー</span>

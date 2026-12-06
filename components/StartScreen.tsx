@@ -51,7 +51,7 @@ export function StartScreen({
         </a>
 
         <p className="text-xs text-slate-600">
-          ゲーム中はクリック/Aボタンで開始 · ESCでメニューに戻る
+          ゲーム中はクリック/Aボタンで開始 · Options/ESCで一時停止
           <br />
           USBコントローラー対応（右スティック + R1）
         </p>

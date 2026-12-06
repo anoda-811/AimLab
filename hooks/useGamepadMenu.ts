@@ -44,6 +44,8 @@ export function useGamepadMenu({
     if (!enabled || itemCount <= 0) return;
 
     let raf = 0;
+    // 画面切替直後に押しっぱなしの A を新規決定と誤認しない
+    let primed = false;
 
     const tick = () => {
       const pad = pollGamepad();
@@ -55,23 +57,24 @@ export function useGamepadMenu({
           axis === "vertical" ? isMenuNavDown(pad) : isMenuNavRight(pad);
         const confirm = isConfirmPressed(pad);
 
-        if (prev && !wasPrevRef.current) {
-          setFocusedIndex((i) => Math.max(0, i - 1));
-        }
-        if (next && !wasNextRef.current) {
-          setFocusedIndex((i) => Math.min(itemCount - 1, i + 1));
-        }
-        if (confirm && !wasConfirmRef.current) {
-          onConfirmRef.current(focusedIndexRef.current);
+        if (primed) {
+          if (prev && !wasPrevRef.current) {
+            setFocusedIndex((i) => Math.max(0, i - 1));
+          }
+          if (next && !wasNextRef.current) {
+            setFocusedIndex((i) => Math.min(itemCount - 1, i + 1));
+          }
+          if (confirm && !wasConfirmRef.current) {
+            onConfirmRef.current(focusedIndexRef.current);
+          }
         }
 
         wasPrevRef.current = prev;
         wasNextRef.current = next;
         wasConfirmRef.current = confirm;
+        primed = true;
       } else {
-        wasPrevRef.current = false;
-        wasNextRef.current = false;
-        wasConfirmRef.current = false;
+        primed = false;
       }
 
       raf = requestAnimationFrame(tick);

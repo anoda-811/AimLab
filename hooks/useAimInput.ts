@@ -6,6 +6,7 @@ import {
   getGamepadDebugInfo,
   hasAnyGamepadInput,
   isFirePressed,
+  isOptionsPressed,
   pollGamepad,
   stickToMovement,
   type GamepadDebugInfo,
@@ -183,7 +184,7 @@ export function useAimInput({
     initPosition();
 
     const onMove = (e: MouseEvent) => {
-      if (!sessionActiveRef.current) return;
+      if (!sessionActiveRef.current || !enabledRef.current) return;
 
       if (lockedRef.current) {
         const s = sensitivityRef.current;
@@ -255,11 +256,18 @@ export function useAimInput({
       setGamepadName(pad?.id ?? null);
 
       if (!enabledRef.current) {
+        fireWasPressedRef.current = true;
+        onFireHoldChangeRef.current?.(false);
         raf = requestAnimationFrame(tick);
         return;
       }
 
-      if (pad && !sessionActiveRef.current && hasAnyGamepadInput(pad)) {
+      if (
+        pad &&
+        !sessionActiveRef.current &&
+        hasAnyGamepadInput(pad) &&
+        !isOptionsPressed(pad)
+      ) {
         startSession();
       }
 

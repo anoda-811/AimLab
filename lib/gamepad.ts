@@ -54,32 +54,12 @@ export function hasAnyGamepadInput(pad: Gamepad): boolean {
   return hasRawStickInput(pad) || hasAnyButtonPressed(pad);
 }
 
+/** エイムは右スティックのみ（axes 2, 3）。左スティックは使わない */
 export function getAimStickInput(pad: Gamepad): { x: number; y: number } {
-  const pairs: [number, number][] = [[2, 3], [0, 1]];
-
-  for (let i = 0; i + 1 < pad.axes.length; i += 2) {
-    const pair: [number, number] = [i, i + 1];
-    if (!pairs.some(([a, b]) => a === pair[0] && b === pair[1])) {
-      pairs.push(pair);
-    }
-  }
-
-  let bestX = 0;
-  let bestY = 0;
-  let bestMag = 0;
-
-  for (const [xi, yi] of pairs) {
-    const x = pad.axes[xi] ?? 0;
-    const y = pad.axes[yi] ?? 0;
-    const mag = x * x + y * y;
-    if (mag > bestMag) {
-      bestMag = mag;
-      bestX = x;
-      bestY = y;
-    }
-  }
-
-  return { x: bestX, y: bestY };
+  return {
+    x: pad.axes[2] ?? 0,
+    y: pad.axes[3] ?? 0,
+  };
 }
 
 const FIRE_BUTTONS = [0, 4, 5, 6, 7];
@@ -93,6 +73,8 @@ export function isFirePressed(pad: Gamepad): boolean {
 }
 
 const CONFIRM_BUTTONS = [0];
+const CANCEL_BUTTONS = [1];
+const OPTIONS_BUTTONS = [9];
 const DPAD_UP = 12;
 const DPAD_DOWN = 13;
 const DPAD_LEFT = 14;
@@ -107,6 +89,16 @@ function isButtonActive(pad: Gamepad, index: number): boolean {
 /** A / Cross など決定 */
 export function isConfirmPressed(pad: Gamepad): boolean {
   return CONFIRM_BUTTONS.some((i) => isButtonActive(pad, i));
+}
+
+/** B / Circle などキャンセル */
+export function isCancelPressed(pad: Gamepad): boolean {
+  return CANCEL_BUTTONS.some((i) => isButtonActive(pad, i));
+}
+
+/** Options / Start / Menu */
+export function isOptionsPressed(pad: Gamepad): boolean {
+  return OPTIONS_BUTTONS.some((i) => isButtonActive(pad, i));
 }
 
 /** 十字キー左 / スティック左 */

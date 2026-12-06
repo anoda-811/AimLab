@@ -2,13 +2,23 @@
 
 import { useCallback } from "react";
 import { useGamepadMenu } from "@/hooks/useGamepadMenu";
+import {
+  RANK_LABELS,
+  TIER_LABELS,
+  evaluateScenarioRank,
+} from "@/lib/benchmarks";
 import { getScoreLabel } from "@/lib/scoring";
-import type { GameResult, ScenarioScoreRecord } from "@/lib/types";
+import type {
+  BenchmarkTier,
+  GameResult,
+  ScenarioScoreRecord,
+} from "@/lib/types";
 import { SpaceBackground } from "./SpaceBackground";
 
 interface ResultScreenProps {
   result: GameResult;
   scoreRecord: ScenarioScoreRecord;
+  tier: BenchmarkTier;
   onReplay: () => void;
   onComplete: () => void;
 }
@@ -16,6 +26,7 @@ interface ResultScreenProps {
 export function ResultScreen({
   result,
   scoreRecord,
+  tier,
   onReplay,
   onComplete,
 }: ResultScreenProps) {
@@ -40,6 +51,12 @@ export function ResultScreen({
   );
 
   const chartScores = [...scoreRecord.recentScores].reverse();
+  const rankInfo = evaluateScenarioRank(result.scenarioId, result.score, tier);
+  const highRankInfo = evaluateScenarioRank(
+    result.scenarioId,
+    scoreRecord.highScore,
+    tier,
+  );
 
   return (
     <div className="relative min-h-screen overflow-hidden">
@@ -58,6 +75,18 @@ export function ResultScreen({
               NEW HIGH SCORE!
             </div>
           )}
+          <div className="mt-3 flex items-center justify-center gap-2">
+            <span
+              className={`rank-badge ${rankInfo.rank === "unranked" ? "rank-badge-unranked" : `rank-badge-${rankInfo.rank}`}`}
+            >
+              {rankInfo.rank === "unranked"
+                ? "UNRANKED"
+                : RANK_LABELS[rankInfo.rank]}
+            </span>
+            <span className="text-[10px] uppercase tracking-wider text-slate-500">
+              {TIER_LABELS[tier].ja}
+            </span>
+          </div>
         </div>
 
         <div className="result-card w-full">
@@ -86,6 +115,40 @@ export function ResultScreen({
                 {result.category.toUpperCase()}
               </div>
             </div>
+          </div>
+
+          <SessionMetrics result={result} />
+
+          <div className="mt-6 border-t border-cyan-900/40 pt-4">
+            <div className="mb-3 flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-500">
+              <span>ランク基準 · {TIER_LABELS[tier].en}</span>
+              <span className="font-mono text-[#d4b44a]">
+                Energy {rankInfo.energy}
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              {(["iron", "bronze", "silver", "gold"] as const).map((rank) => {
+                const reached = result.score >= rankInfo.thresholds[rank];
+                return (
+                  <div
+                    key={rank}
+                    className={`rank-bar ${reached ? "rank-bar-reached" : ""}`}
+                  >
+                    {rankInfo.thresholds[rank]}
+                  </div>
+                );
+              })}
+            </div>
+            {rankInfo.nextRank && rankInfo.nextThreshold != null && (
+              <p className="mt-2 text-center text-[11px] text-slate-500">
+                ベスト {scoreRecord.highScore} は{" "}
+                {highRankInfo.rank === "unranked"
+                  ? "Unranked"
+                  : RANK_LABELS[highRankInfo.rank]}
+                · あと {Math.max(0, rankInfo.nextThreshold - result.score)} で{" "}
+                {RANK_LABELS[rankInfo.nextRank]}
+              </p>
+            )}
           </div>
         </div>
 
@@ -146,6 +209,39 @@ export function ResultScreen({
           </p>
         </div>
       </div>
+    </div>
+  );
+}
+
+function SessionMetrics({ result }: { result: GameResult }) {
+  const { stats } = result;
+  const metrics =
+    stats.category === "clicking"
+      ? [{ label: "ヒット", value: String(stats.hits) }]
+      : stats.category === "tracking"
+        ? [
+            { label: "ヒット", value: String(stats.hits) },
+            { label: "照準精度", value: `${stats.accuracy}%` },
+            { label: "オンターゲット", value: `${stats.timeOnTarget}s` },
+          ]
+        : [
+            { label: "ヒット", value: String(stats.hits) },
+            { label: "精度", value: `${stats.accuracy}%` },
+            { label: "ミス", value: String(stats.misses) },
+          ];
+
+  return (
+    <div className="mt-6 grid grid-cols-3 divide-x divide-cyan-900/40 border-t border-cyan-900/40 pt-4">
+      {metrics.map((metric) => (
+        <div key={metric.label} className="px-2 text-center first:pl-0 last:pr-0">
+          <div className="text-[9px] uppercase tracking-wider text-slate-500">
+            {metric.label}
+          </div>
+          <div className="mt-1 font-mono text-sm font-bold text-cyan-200">
+            {metric.value}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

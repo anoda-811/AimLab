@@ -8,6 +8,7 @@ interface HumanoidTargetProps {
   crouchScale?: number;
   pose: HumanoidPose;
   jumpOffset: number;
+  facing?: 1 | -1;
   active?: boolean;
 }
 
@@ -19,6 +20,7 @@ export function HumanoidTarget({
   crouchScale = 0.55,
   pose,
   jumpOffset,
+  facing = 1,
   active = false,
 }: HumanoidTargetProps) {
   const scale = pose === "crouch" ? crouchScale : 1;
@@ -32,6 +34,9 @@ export function HumanoidTarget({
         top: groundY - height - jumpOffset,
         width,
         height,
+        zIndex: 20,
+        transform: facing === -1 ? "scaleX(-1)" : undefined,
+        transformOrigin: "center bottom",
       }}
     >
       <div

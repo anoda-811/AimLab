@@ -1,4 +1,13 @@
 let hitAudio: HTMLAudioElement | null = null;
+let soundEnabled = true;
+
+export function setSoundEnabled(enabled: boolean) {
+  soundEnabled = enabled;
+}
+
+export function isSoundEnabled() {
+  return soundEnabled;
+}
 
 function getHitAudio(): HTMLAudioElement {
   if (!hitAudio) {
@@ -24,6 +33,7 @@ function playTone(
   type: OscillatorType = "sine",
   volume = 0.25,
 ) {
+  if (!soundEnabled) return;
   const ctx = getContext();
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -41,6 +51,7 @@ function playTone(
 }
 
 export function playHitSound() {
+  if (!soundEnabled) return;
   const audio = getHitAudio();
   audio.currentTime = 0;
   void audio.play().catch(() => {});
@@ -48,6 +59,7 @@ export function playHitSound() {
 
 /** 連射用 — 重ねて再生 */
 export function playTrackingHitSound() {
+  if (!soundEnabled) return;
   const base = getHitAudio();
   const clone = base.cloneNode() as HTMLAudioElement;
   clone.volume = base.volume;

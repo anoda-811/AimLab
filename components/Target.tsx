@@ -3,9 +3,16 @@ interface TargetProps {
   y: number;
   size: number;
   active?: boolean;
+  transform?: string;
 }
 
-export function Target({ x, y, size, active = false }: TargetProps) {
+export function Target({
+  x,
+  y,
+  size,
+  active = false,
+  transform,
+}: TargetProps) {
   return (
     <div
       className={`target pointer-events-none absolute rounded-full ${
@@ -16,6 +23,8 @@ export function Target({ x, y, size, active = false }: TargetProps) {
         top: y,
         width: size,
         height: size,
+        transform,
+        transformOrigin: "center center",
       }}
     />
   );

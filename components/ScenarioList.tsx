@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGamepadMenu } from "@/hooks/useGamepadMenu";
 import { scenarios, categoryLabels } from "@/lib/scenarios";
+import { loadScoreStore } from "@/lib/scores";
 import type { Settings } from "@/lib/settings";
-import type { Scenario, ScenarioCategory } from "@/lib/types";
+import type { Scenario, ScenarioCategory, ScoreStore } from "@/lib/types";
 import { SettingsPanel } from "./SettingsPanel";
 import { SpaceBackground } from "./SpaceBackground";
 
@@ -17,6 +18,12 @@ interface ScenarioListProps {
 
 const categories: ScenarioCategory[] = ["clicking", "tracking", "switching"];
 
+const difficultyStyle = {
+  Beginner: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
+  Intermediate: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+  Advanced: "border-rose-400/30 bg-rose-400/10 text-rose-300",
+} as const;
+
 export function ScenarioList({
   settings,
   onSettingsChange,
@@ -24,6 +31,12 @@ export function ScenarioList({
   onBack,
 }: ScenarioListProps) {
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [scoreStore, setScoreStore] = useState<ScoreStore>({});
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setScoreStore(loadScoreStore()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const flatScenarios = useMemo(
     () =>
@@ -70,10 +83,10 @@ export function ScenarioList({
         <div className="mb-10 flex items-center justify-between">
           <div>
             <h2 className="text-2xl font-bold tracking-wide text-white">
-              シナリオ選択
+              Training Arena
             </h2>
             <p className="mt-1 text-sm text-slate-400">
-              カテゴリを選んでトレーニングを開始
+              狙いたいスキルを選択。記録はこの端末に保存されます。
             </p>
           </div>
           <button type="button" onClick={onBack} className="btn-ghost">
@@ -89,6 +102,10 @@ export function ScenarioList({
           {categories.map((category) => {
             const { label, emoji } = categoryLabels[category];
             const items = scenarios.filter((s) => s.category === category);
+            const personalBest = Math.max(
+              0,
+              ...items.map((item) => scoreStore[item.id]?.highScore ?? 0),
+            );
 
             return (
               <section key={category}>
@@ -97,13 +114,20 @@ export function ScenarioList({
                   <h3 className="text-sm font-semibold uppercase tracking-[0.25em] text-cyan-400">
                     {label}
                   </h3>
+                  <span className="text-[10px] uppercase tracking-wider text-slate-600">
+                    {items.length} scenarios
+                  </span>
                   <div className="h-px flex-1 bg-gradient-to-r from-cyan-900/60 to-transparent" />
+                  <span className="font-mono text-[10px] text-slate-500">
+                    BEST {personalBest || "—"}
+                  </span>
                 </div>
 
                 <div className="flex flex-col gap-3">
                   {items.map((scenario) => {
                     const index = scenarioIndexById.get(scenario.id) ?? -1;
                     const focused = index === focusedIndex;
+                    const scoreRecord = scoreStore[scenario.id];
 
                     return (
                       <button
@@ -115,19 +139,40 @@ export function ScenarioList({
                         onClick={() => onSelect(scenario)}
                         className={`scenario-card group text-left ${focused ? "gamepad-focus" : ""}`}
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold text-white group-hover:text-cyan-300 transition-colors">
-                            {scenario.name}
-                          </span>
-                          {scenario.duration && (
-                            <span className="text-xs text-slate-500">
-                              {scenario.duration}s
-                            </span>
-                          )}
+                        <div className="flex items-start justify-between gap-4">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-white transition-colors group-hover:text-cyan-300">
+                                {scenario.name}
+                              </span>
+                              <span
+                                className={`rounded border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${difficultyStyle[scenario.difficulty]}`}
+                              >
+                                {scenario.difficulty}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs text-cyan-300/70">
+                              {scenario.focus}
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <div className="font-mono text-sm font-bold text-cyan-200">
+                              {scoreRecord?.highScore ?? "—"}
+                            </div>
+                            <div className="text-[9px] uppercase tracking-wider text-slate-600">
+                              personal best
+                            </div>
+                          </div>
                         </div>
                         <p className="mt-1 text-sm text-slate-400">
                           {scenario.description}
                         </p>
+                        <div className="mt-3 flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-500">
+                          <span>{scenario.duration}s session</span>
+                          <span className="text-cyan-400/80 group-hover:text-cyan-200">
+                            Play →
+                          </span>
+                        </div>
                       </button>
                     );
                   })}
